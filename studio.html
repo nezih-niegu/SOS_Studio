@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SOS Studio · Cardiac recordings</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5fa;color:#18233c;font:14px system-ui}header,.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{background:#171d35;color:white;padding:16px 4%}strong{font-size:20px;letter-spacing:1px}header small{color:#bdc5e0}main{max-width:1650px;margin:auto;padding:22px 4%}h1{font-size:25px;margin:0}p,small{color:#55627a}.right{margin-left:auto}button,select{font:inherit;font-weight:550;cursor:pointer;background:white;border:1px solid #d8dceb;border-radius:7px;padding:8px 12px;color:#303956}button:hover,button.on{background:#eeeaff;color:#5236aa}button:disabled{opacity:.45;cursor:default}#run{background:#6645dd;color:white;border:0;padding:10px 19px}#engine{color:#9fe6dc;font:13px monospace}.grid{display:grid;grid-template-columns:40% minmax(0,1fr);gap:16px;margin:18px 0}section{border:1px solid #dde1ed;border-radius:12px;background:white;overflow:hidden}nav{padding:12px;border-bottom:1px solid #e5e7f1}nav button{border:none;font-size:13px;padding:7px 9px}textarea,pre{font:14px/1.65 Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}textarea{background:#192039;color:#d3e6ff;border:none;padding:18px;resize:vertical;width:100%;height:430px;display:block;tab-size:2}details,footer{padding:11px 16px;color:#56617c;font-size:13px}summary{cursor:pointer}#view{height:484px;overflow:auto}table{border-collapse:collapse;font:13px Menlo,monospace;width:100%;white-space:nowrap}td,th{text-align:right;padding:12px;border-bottom:1px solid #eef0f6;max-width:320px;overflow:auto}td:first-child,th:first-child{text-align:left}th{position:sticky;top:0;color:#606b87;background:#f8f9fd;font:600 12px system-ui;text-transform:uppercase}tr:hover{background:#f7f5ff}#view pre{margin:20px}#status{font-size:13px;color:#445776}#status.bad{color:#b32730}.pill{background:#e5e8f5;padding:6px 10px;border-radius:20px;font-size:12px} @media(max-width:950px){.grid{grid-template-columns:100%}textarea{height:340px}}
+#tabs{gap:2px}#tabs button:last-child{font-size:12px}#view svg{width:100%;height:auto;display:block}#view article{border-bottom:8px solid #eef1f7;padding:10px}#view article .row{padding:0 12px}#view article button{font-size:12px}#view article small{font:12px monospace;color:#5643b0}#view circle:hover{stroke:#192039;stroke-width:2}#view rect:hover{opacity:.9}#view{height:clamp(490px,63vh,840px)}textarea{height:clamp(430px,56vh,780px)}
+</style>
+<header><svg width="36" height="32" viewBox="0 0 36 32"><path d="M0 17H9L14 5L21 27L26 13L29 17H36" fill="none" stroke="#9ae8dd" stroke-width="3"/></svg><strong>SOS Studio</strong><small>Statistical Open System</small><span class="right" id="engine">Local session</span></header>
+<main><div class="row"><h1>Cardiac recordings</h1><span class="pill">60 records · 19 fields</span><a class="right" target="_blank" href="/report">Full report ↗</a><button id="save">Save .sas</button><button id="run">▶ Run analysis</button></div>
+<p>MIT-BIH · 30 recordings &nbsp; / &nbsp; PTB · 30 recordings &nbsp; / &nbsp; Simulated SpO₂ · Research demo</p>
+<div class="grid"><section><nav><b>SOS.sas</b><select class="right" aria-label="Analysis template" id="preset"><option>Full report</option><option>By source</option><option>Flag counts</option><option>All plots</option><option>Histogram</option><option>Scatter plot</option><option>Box plot</option><option>Bar chart</option></select><button id="reset">Reset</button></nav>
+<details><summary>Data step · read only</summary><pre id="prefix"></pre></details>
+<textarea aria-label="SAS procedures" id="code" spellcheck="false"></textarea><footer>⌘ / Ctrl + Enter to run · Edit VAR, TABLES or SGPLOT · Select a template above.</footer></section>
+<section><nav id="tabs"><button>Means</button><button>Frequencies</button><button>Data</button><button>Log</button><button>Plots</button><button>Hypotheses, ANOVA &amp; Tree</button><button class="right" id="export">Export CSV</button></nav><div id="view"></div></section></div>
+<div class="row"><span id="status" role="status"></span><small class="right">Counts refer to recordings. Classifier flags are not verified diagnoses.</small></div></main>
+<script>
+const $=id=>document.getElementById(id),buttons=[...document.querySelectorAll('#tabs button')].slice(0,6);
+let data,result,tab=0,log=[],rev=0;
+function show(i){
+ tab=i; buttons.forEach((b,j)=>b.classList.toggle('on',i===j));
+ const v=$('view');v.replaceChildren();v.scrollTo(0,0);
+ const msg=t=>{let p=document.createElement('pre');p.textContent=t;v.append(p)};
+ if(i===5){v.innerHTML='<a href="/decision" target="_blank" style="display:block;padding:8px">Open full decision report ↗</a><iframe title="Source audit" src="/decision" style="border:0;width:100%;height:92%"></iframe>';return}
+ if(i===4){
+  if(!result?.charts.length)return msg('Run a PROC SGPLOT block to generate plots.');
+  for(let [n,c] of result.charts.entries()){
+   const el=document.createElement('article'),base='SOS-plot-'+(n+1);
+   el.innerHTML='<div class="row"><small>FIGURE '+(n+1)+' / '+result.charts.length+'</small><button class="right">SVG</button><button>PNG</button></div>'+c.svg;
+   let [svg,png]=el.querySelectorAll('button');
+   svg.onclick=()=>save(base+'.svg',c.svg,'image/svg+xml');
+   png.onclick=()=>{
+    const image=new Image(),canvas=document.createElement('canvas');
+    canvas.width=2400;canvas.height=1380;
+    image.onload=()=>{canvas.getContext('2d').drawImage(image,0,0,2400,1380);
+      const link=document.createElement('a');link.download=base+'.png';link.href=canvas.toDataURL();link.click()};
+    image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(c.svg)
+   };
+   v.append(el)
+  }return
+ }
+ if(i===3)return msg(log.join('\n'));
+ let rows=i===2?data.rows:(result?.table||[]).filter(r=>r.procedure===(i?'freq':'means'));
+ if(!rows.length)return msg('No rows for this tab. Run the corresponding procedure.');
+ let keys=i===2?Object.keys(rows[0]):i?['variable','level','n','percent']:['group','variable','n','nmiss','mean','std','min','max'];
+ let t=document.createElement('table');v.append(t);
+ for(let r of [null,...rows]){let tr=t.insertRow();for(let k of keys){let c=document.createElement(r?'td':'th');tr.append(c);c.textContent=!r?k:i!==2&&['mean','std','min','max','percent'].includes(k)&&r[k]!==''?Number(r[k]).toFixed(3):r[k]||'—'}}
+}
+function dirty(){rev++;result=null;$('export').disabled=true;$('status').textContent='Edited · run to refresh';show(tab)}
+async function run(){
+ const id=++rev;$('run').disabled=true;
+ try{let r=await fetch('/run',{method:'POST',headers:{'X-SOS':'TOKEN'},body:$('code').value});let a=await r.json();if(id!==rev)return;if(a.error)throw Error(a.error);
+ result=a;$('engine').textContent='● Local · '+a.engine+(a.charts.length?' · SVG':'');$('export').disabled=!a.table.length;
+ $('status').className='';$('status').textContent='Completed · '+a.table.length+' summary rows · '+a.charts.length+' plots · '+a.engine;log.unshift(new Date().toLocaleTimeString()+'  '+$('status').textContent);show(a.charts.length?4:a.table[0].procedure==='means'?0:1)
+ }catch(e){result=null;$('export').disabled=true;$('status').className='bad';$('status').textContent='Run failed · see log';log.unshift('Error: '+e.message);show(3)}finally{$('run').disabled=false}
+}
+function save(name,text,type='text/plain'){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+async function init(){data=await(await fetch('/data')).json();$('prefix').textContent=data.prefix;$('code').value=data.code;
+ buttons.forEach((b,i)=>b.onclick=()=>show(i));$('run').onclick=run;$('code').oninput=dirty;
+ $('save').onclick=()=>save('analysis.sas',data.prefix+'\n\n'+$('code').value);
+ $('export').onclick=()=>save('report.csv',result.text);
+ $('preset').onchange=()=>{$('code').value=[data.code,...data.code.split('\n\n').slice(1,3),data.code.slice(data.code.indexOf('proc sgplot')),...data.code.split('\n\n').slice(3)][$('preset').selectedIndex];dirty()};
+ $('reset').onclick=()=>{$('preset').selectedIndex=0;$('preset').onchange();run()};
+ document.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter')run()};await run()}
+init()
+</script></html>
